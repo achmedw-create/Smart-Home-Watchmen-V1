@@ -1,0 +1,7 @@
+{
+  "name": "PoolWatch AI Onboarding V1",
+  "description": "Camera onboarding wizard for PoolWatch AI, including stream validation and boundary calibration.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
