@@ -1,3 +1,4 @@
+import "./envBootstrap";
 import express from "express";
 import { createServer as createViteServer } from "vite";
 import { WebSocketServer } from "ws";
@@ -5,6 +6,10 @@ import ffmpeg from "fluent-ffmpeg";
 import ffmpegStatic from "ffmpeg-static";
 import path from "path";
 import { fileURLToPath } from "url";
+import { attachPoolMonitoring } from "./poolMonitor";
+import { sessionMiddleware, attachGoogleAuthRoutes } from "./googleAuth";
+import { setMonitorLogListener } from "./monitorEvents";
+import { scheduleDriveAggregateFlush } from "./driveSync";
 
 // Set ffmpeg path
 if (ffmpegStatic) {
@@ -17,6 +22,14 @@ const __dirname = path.dirname(__filename);
 async function startServer() {
   const app = express();
   const PORT = 3000;
+
+  app.use(express.json({ limit: "512kb" }));
+  app.use(sessionMiddleware);
+  attachGoogleAuthRoutes(app);
+
+  const ffmpegBinary = ffmpegStatic ?? undefined;
+  attachPoolMonitoring(app, ffmpegBinary);
+  setMonitorLogListener((entry) => scheduleDriveAggregateFlush(entry));
 
   // API routes FIRST
   app.get("/api/health", (req, res) => {
