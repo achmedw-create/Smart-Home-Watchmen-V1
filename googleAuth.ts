@@ -25,8 +25,8 @@ const SCOPES = [
 ];
 
 function getOAuthConfig() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const redirectUri =
     process.env.GOOGLE_REDIRECT_URI || `http://localhost:3000/api/auth/google/callback`;
   if (!clientId || !clientSecret) return null;
@@ -69,6 +69,13 @@ export function attachGoogleAuthRoutes(app: Express) {
   });
 
   app.get("/api/auth/google/callback", async (req: Request, res: Response) => {
+    const oauthError = typeof req.query.error === "string" ? req.query.error : "";
+    if (oauthError) {
+      const safe = oauthError === "access_denied" ? "access_denied" : "oauth";
+      res.redirect(`/?authError=${encodeURIComponent(safe)}`);
+      return;
+    }
+
     const client = createOAuth2Client();
     if (!client) {
       res.redirect("/?authError=config");

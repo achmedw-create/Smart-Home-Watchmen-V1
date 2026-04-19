@@ -11,8 +11,8 @@ import { getActiveGoogleCredentials } from "./googleTokenStore";
 const DRIVE_FILE = "poolwatch_aggregate.json";
 
 function getOAuthConfig() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const redirectUri =
     process.env.GOOGLE_REDIRECT_URI || `http://localhost:3000/api/auth/google/callback`;
   if (!clientId || !clientSecret) return null;
