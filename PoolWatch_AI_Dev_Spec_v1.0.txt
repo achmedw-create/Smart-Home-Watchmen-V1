@@ -1,0 +1,505 @@
+POOLWATCH AI
+Developer Specification & AI Tooling Guide
+Companion to Design Specification v1.1
+April 2026  |  v1.0  |  Confidential
+Field
+Value
+Document type
+Developer specification — handoff to AI coding tools
+Source
+PoolWatch AI Design Specification v1.1
+Intended audience
+Engineering leads, AI dev tools (Claude Code, Cursor, v0, Lovable)
+Status
+Draft for review
+
+1. Purpose of This Document
+This document translates the PoolWatch AI Design Specification v1.1 into an actionable developer specification. It has two goals:
+    • Recommend the most suitable AI-assisted development platform for each module, based on the module's nature (UI, backend service, edge/systems code, or ML pipeline).
+    • Provide per-module build specifications that can be pasted directly into an AI dev tool (Claude Code, Cursor, v0, Lovable, etc.) as the work brief.
+How to use it: pick a module, copy its spec section into your AI dev tool of choice, and iterate. The recommended stack and repo layout in Section 3 should be established first so every module plugs into the same foundation.
+2. Recommended Technology Stack
+The stack below is optimised for (a) AI-tool friendliness — modern, well-documented, heavily represented in training data, and (b) the specific needs of PoolWatch (real-time video, ML inference, cross-platform clients).
+2.1 Stack Summary
+Layer
+Technology
+Rationale
+Mobile apps
+React Native + Expo (EAS Build)
+Single TypeScript codebase for iOS & Android; Expo handles push, OTA, camera; excellent AI-tool support.
+Web dashboard
+Next.js 14 (App Router) + TypeScript + Tailwind + shadcn/ui
+Best-in-class AI tool support (v0, Lovable, Cursor); server components for reports.
+Backend API
+NestJS (Node.js/TypeScript) OR FastAPI (Python)
+Pick one. NestJS if the team is TS-first; FastAPI if ML code is co-located with the API. This doc assumes NestJS.
+Realtime
+Socket.IO over WebSocket, Redis adapter
+Supports the /v1/stream channel with horizontal scaling.
+Database
+PostgreSQL 16 + TimescaleDB extension
+Satisfies both the relational (Section 12) and time-series (detections) requirements with one engine.
+Object storage
+S3-compatible (AWS S3 or Cloudflare R2)
+For snapshots, clips, baseline blobs.
+Queue / jobs
+BullMQ (Redis) for short jobs; Temporal for long workflows (baseline capture, ML training)
+Reliable retry, scheduling, observability.
+Auth
+Clerk (fastest) OR Supabase Auth OR Auth0
+Ship MFA, SSO, sessions without writing it from scratch.
+Edge agent
+Python 3.12 + GStreamer/FFmpeg in Docker (ARM + x86 multi-arch)
+Broad hardware support; AI tools can generate this confidently.
+ML / CV
+PyTorch + Ultralytics YOLO (detection) + custom classifiers; Triton Inference Server
+Open ecosystem; strong AI-tool support for training scripts.
+ML ops
+MLflow or Weights & Biases + DVC for datasets
+Versioning, drift monitoring, A/B rollout.
+Weather / Chemistry / Integrations
+Typed HTTP clients generated from OpenAPI where possible
+Keeps adapters thin and testable.
+Observability
+OpenTelemetry ? Grafana Cloud (Loki + Tempo + Prometheus)
+Managed to start; swap to self-hosted later.
+Infra / CI
+Terraform + GitHub Actions; Kubernetes (EKS/GKE) for prod; Fly.io or Railway for staging
+AI tools generate Terraform and GH Actions well.
+2.2 Suggested Monorepo Layout
+A single monorepo (pnpm + Turborepo) lets AI tools reason across the whole system and lets you share TypeScript types between mobile, web, and backend:
+apps/mobile        — Expo React Native app
+apps/web           — Next.js web dashboard
+apps/api           — NestJS backend API + WebSocket gateway
+apps/edge-agent    — Python edge agent (separate pyproject)
+apps/ml            — Python training + evaluation pipelines
+packages/shared    — TypeScript types, API client, ICU strings
+packages/ui        — shared React components (shadcn/ui + NativeWind variants)
+infra/             — Terraform, Helm charts, GH Actions
+
+3. AI Dev Platform per Module
+Each module below maps to a section of Design Spec v1.1. The recommended primary tool is the one best suited to generate and iterate on that module; the secondary tool is a good fallback or complement.
+3.1 Platform Cheat-Sheet
+Tool
+Sweet spot
+Use for PoolWatch
+Claude Code
+Agentic multi-file work across large codebases; backend, systems, ML, infra.
+Backend API, edge agent, ML pipelines, alerting engine, integrations, observability, infra.
+Cursor / Windsurf
+Human-in-the-loop IDE coding; refactors and targeted edits.
+Day-to-day engineering across any part of the repo; pairing with Claude Code.
+v0 (Vercel)
+Generating Next.js + Tailwind + shadcn UI from prompts.
+Web dashboard screens, onboarding flows, reporting UI.
+Lovable.dev
+Full-stack web app scaffolding (React + Supabase).
+Rapid MVP of the web dashboard if you pick Supabase as the backend-as-a-service path.
+Expo + Claude Code
+React Native mobile apps with AI assistance.
+iOS/Android app, camera wizard, push notifications, alert centre.
+Bolt.new / Replit Agent
+Throwaway prototypes, proof-of-concept screens.
+Spike individual flows (e.g., boundary-drawing canvas) before committing.
+3.2 Module-to-Platform Mapping
+Module (Spec §)
+Nature
+Primary AI tool
+Secondary
+Camera Setup & Onboarding Wizard (§3, §10)
+Mobile UI + some native bridges
+Expo + Claude Code
+Cursor
+Feed Health Monitoring (§4)
+Backend worker + RTSP ops
+Claude Code
+Cursor
+AI Detection Engine (§5)
+ML training + inference service
+Claude Code
+Cursor (for glue code)
+Weather-Aware Analysis (§6)
+Backend rules + API adapters
+Claude Code
+Cursor
+Chemical Sensor & Equipment (§7)
+Backend adapters (HTTP/MQTT/Modbus)
+Claude Code
+Cursor
+Alerting Engine (§8)
+Queue-driven backend service
+Claude Code
+Cursor
+Dashboard & Reporting (§9)
+Web UI (Next.js)
+v0 or Lovable
+Cursor + Claude Code (for backend)
+End-User Onboarding & Help (§10)
+Mobile + web UI
+Expo + Claude Code (mobile); v0 (web)
+Cursor
+User & Account Management (§11)
+Auth integration + RBAC
+Claude Code
+Clerk/Supabase UI components
+Data Model & DB (§12)
+Schema, migrations, ORM
+Claude Code
+Cursor
+REST/WebSocket API (§13)
+Backend API surface
+Claude Code
+Cursor
+Edge Agent, Hardware, OTA (§14)
+Systems/Python + Docker + A/B OTA
+Claude Code
+Cursor
+ML Model Lifecycle (§15)
+Training, drift, rollout
+Claude Code
+Cursor + W&B/MLflow UIs
+Observability & Ops (§16)
+OpenTelemetry, SLOs, runbooks
+Claude Code
+Cursor
+Integrations (§17)
+Webhooks, HA, Google/Apple Home
+Claude Code
+Cursor
+Localisation & Accessibility (§18)
+Cross-cutting UI concern
+Claude Code + Expo/Next tooling
+Cursor
+QA & Testing (§21)
+Jest/pytest/Playwright/k6 harnesses
+Claude Code
+Cursor
+
+4. Per-Module Developer Specifications
+Each subsection is written so it can be copy-pasted into your chosen AI dev tool as the full brief for that module. Each spec follows the same shape: Scope, Inputs, Outputs, Key files, Acceptance criteria.
+4.1 Camera Onboarding Wizard (Design Spec §3)
+Recommended tool: Expo + Claude Code
+Scope. A 6-step mobile wizard that discovers cameras, validates streams, guides placement, calibrates pool boundaries, captures a baseline, and runs a setup test. Web dashboard mirrors steps 2–6 for desktop installers.
+Inputs:
+    • User's account context and selected pool profile.
+    • ONVIF discovery results, manual RTSP URLs, QR scan payloads.
+    • Live camera frames from the backend ingestion service (via signed URL or WebSocket preview).
+Outputs:
+    • Camera record persisted via POST /v1/cameras with validated stream URL, codec, resolution.
+    • Boundary polygon (GeoJSON-like array of normalised x,y pairs) and named calibration profile.
+    • Active Baseline object referenced by the camera.
+    • Setup Health Report JSON with per-indicator confidence.
+Key files / structure:
+apps/mobile/src/features/onboarding/
+  ?? WizardNavigator.tsx        (stack of 6 screens)
+  ?? steps/Step1Discovery.tsx
+  ?? steps/Step2StreamTest.tsx
+  ?? steps/Step3Placement.tsx
+  ?? steps/Step4Boundary.tsx    (Skia canvas for polygon)
+  ?? steps/Step5Baseline.tsx
+  ?? steps/Step6SetupTest.tsx
+  ?? hooks/useCameraDiscovery.ts
+packages/shared/src/types/camera.ts
+Acceptance criteria:
+    • User can complete setup in under 10 minutes on a Reolink or Hikvision camera from cold start.
+    • Boundary polygon drawing works on phones ?5" and tablets ?10" with pinch-to-zoom and undo.
+    • Setup is blocked from completing if overall confidence < 80% across critical indicators; clear remediation guidance is shown.
+    • All strings externalised via i18next; RTL layouts render correctly in Arabic and Hebrew.
+    • Unit tests for state transitions; Detox E2E test covering the happy path.
+4.2 Feed Health Monitoring Service (§4)
+Recommended tool: Claude Code
+Scope. Scheduled background service that runs the 6 health checks (reachability, frame delivery, frame quality, codec, latency, night-vision) against every registered camera on an hourly cadence with manual re-check support. Emits feed.health.changed events.
+Inputs:
+    • Camera records from Postgres (stream URL, codec expectations, schedule, maintenance windows).
+    • Live RTSP connection attempts via the edge agent relay or direct where reachable.
+Outputs:
+    • FeedHealthResult rows written to TimescaleDB with status (HEALTHY / DEGRADED / OFFLINE / UNKNOWN).
+    • Incident creation on OFFLINE transitions; resolution on 5-minute stable recovery.
+    • WebSocket event feed.health.changed and Prometheus metric poolwatch_feed_health_status.
+Key files / structure:
+apps/api/src/modules/feed-health/
+  ?? feed-health.service.ts
+  ?? checks/reachability.check.ts
+  ?? checks/frame-delivery.check.ts
+  ?? checks/frame-quality.check.ts   (OpenCV blur/freeze/solid-colour)
+  ?? checks/codec.check.ts
+  ?? checks/latency.check.ts
+  ?? feed-health.worker.ts            (BullMQ processor)
+Acceptance criteria:
+    • Runs to completion in under 30 seconds per camera (spec §11 / §20.1).
+    • Respects user-configured maintenance windows — no alerts emitted during them and windows are clearly annotated on the log.
+    • Escalation alert fires at 2 hours unresolved; persistent banner after 3 offline events in 24 hours.
+    • 7-day uptime % computed per camera and exposed via GET /v1/cameras/{id}/health.
+    • Unit tests for each check; integration test using a mocked RTSP server.
+4.3 AI Detection Engine (§5)
+Recommended tool: Claude Code (training pipelines and inference service)
+Scope. Cloud-hosted inference service that receives sampled frames and runs per-indicator models, producing Detection records with confidence scores. Fourteen indicators across water colour, debris, cleaner, water level, safety, and equipment. Each indicator is an independently deployable model served via Triton.
+Inputs:
+    • Frames (JPEG/PNG) and camera metadata posted by the edge agent or cloud capture.
+    • Active Baseline for the camera (for delta-based indicators).
+    • Per-camera sensitivity settings and enabled-indicator list.
+Outputs:
+    • Detection rows in TimescaleDB with indicator, severity, confidence, frame_url, metadata_jsonb.
+    • Enqueued alert candidates for the Alerting Engine when confidence ? threshold.
+    • Shadow-evaluation results for canary models (not user-visible).
+Key files / structure:
+apps/ml/training/
+  ?? indicators/green_water/
+  ?   ?? dataset.py                (DVC-tracked)
+  ?   ?? train.py                  (PyTorch / YOLOv8 classifier)
+  ?   ?? eval.py                   (precision/recall/F1 gates)
+  ?? indicators/{debris,water_level,person,…}/
+apps/api/src/modules/inference/
+  ?? inference.controller.ts       (POST /internal/inference)
+  ?? triton.client.ts
+  ?? baseline-compare.service.ts
+Acceptance criteria:
+    • Meets the precision/recall/F1/latency targets in Design Spec §15.6 on the held-out eval set.
+    • Person detection precision ? 0.98 (safety-critical) — regression blocks deployment.
+    • Inference service P95 latency < 8 s end-to-end per frame (§20.1).
+    • Each indicator independently versioned; rollouts follow the 1% ? 5% ? 25% ? 100% canary pattern with auto-rollback.
+    • Shadow evaluation runs on 10% of live traffic for any new model without affecting user alerts.
+4.4 Weather-Aware Analysis (§6)
+Recommended tool: Claude Code
+Scope. A rules engine that consults the weather provider for every borderline detection and applies the compensation table in §6.2 to suppress, downgrade, or delay alerts. Integrates with a pluggable weather provider (OpenWeather primary, WeatherAPI fallback, HA local sensor override).
+Inputs:
+    • Detection candidate from the AI engine with camera location.
+    • Current weather snapshot and last 12 hours of history for the pool's coordinates.
+Outputs:
+    • Compensated detection decision: pass / suppress / downgrade / delay, plus the weather signal that drove the decision.
+    • Audit entry on every suppression, visible in the incident timeline filter.
+Key files / structure:
+apps/api/src/modules/weather/
+  ?? providers/openweather.provider.ts
+  ?? providers/weatherapi.provider.ts
+  ?? providers/home-assistant.provider.ts
+  ?? weather.service.ts           (15-min cache + on-demand fetch)
+  ?? compensation.rules.ts        (pure-function table)
+Acceptance criteria:
+    • All rules in §6.2 implemented as pure functions with unit tests covering each row.
+    • Falls back gracefully to non-weather-aware behaviour and logs the degradation when the provider is down.
+    • User override per indicator is honoured and surfaced in AuditLog.
+4.5 Chemical Sensor & Equipment Integration (§7)
+Recommended tool: Claude Code
+Scope. Adapter layer for pHin, Sutro, WaterGuru, generic MQTT/Modbus probes, pool heaters (Pentair, Hayward, Raypak), and salt chlorinators (AquaRite, IntelliChlor, eXO). Normalises readings into the Sensor entity and feeds the chemistry-aware detection refinements in §7.2.
+Inputs:
+    • Vendor cloud API credentials per sensor.
+    • Local MQTT topics or Modbus endpoints via the edge agent.
+    • Heater/chlorinator telemetry.
+Outputs:
+    • Sensor.last_reading_jsonb updated on every poll or push.
+    • Fusion signals emitted to the alerting engine (e.g., cloudy+high-pH ? calcium scaling).
+Key files / structure:
+apps/api/src/modules/sensors/
+  ?? adapters/phin.adapter.ts
+  ?? adapters/sutro.adapter.ts
+  ?? adapters/waterguru.adapter.ts
+  ?? adapters/modbus.adapter.ts
+  ?? equipment/pentair-heater.adapter.ts
+  ?? equipment/hayward-aquarite.adapter.ts
+  ?? fusion.service.ts
+Acceptance criteria:
+    • Each adapter implements a single SensorAdapter interface and has contract tests.
+    • Credential rotation supported without restart; failures logged but do not take down the service.
+    • Fusion rules from §7.2 unit tested against sample payloads.
+4.6 Alerting Engine (§8)
+Recommended tool: Claude Code
+Scope. Queue-driven service that takes validated detections, groups them into Incidents, dispatches notifications through the configured channels (push/SMS/email/webhook/voice), handles deduplication, escalation, quiet hours, and the user feedback loop.
+Inputs:
+    • Detection and Incident events.
+    • User notification preferences, quiet hours, team assignments.
+    • Feedback events (thumbs up/down) from app and dashboard.
+Outputs:
+    • Alert rows dispatched to APNS/FCM (push), Twilio (SMS/voice), SES/SendGrid (email), and signed webhook POSTs.
+    • Feedback queued to the model improvement backlog.
+    • Per-user sensitivity tuning suggestions after ?5 thumbs-down on the same indicator in 7 days.
+Key files / structure:
+apps/api/src/modules/alerting/
+  ?? incident.service.ts
+  ?? dispatcher/push.dispatcher.ts
+  ?? dispatcher/sms.dispatcher.ts
+  ?? dispatcher/email.dispatcher.ts
+  ?? dispatcher/webhook.dispatcher.ts
+  ?? dispatcher/voice.dispatcher.ts
+  ?? dedup.service.ts
+  ?? escalation.worker.ts
+  ?? feedback.controller.ts
+Acceptance criteria:
+    • P1/P2 alerts delivered within 60 s end-to-end (§20.1).
+    • Same-condition dedup keeps a single open incident; escalation timer fires if not acknowledged within the configured window.
+    • Webhook signatures verify via HMAC-SHA256 (§13.6); replay protection enforced.
+    • Feedback writes to backlog and triggers the sensitivity suggestion flow.
+4.7 Dashboard & Reporting (§9)
+Recommended tool: v0 (UI generation) + Cursor/Claude Code (backend)
+Scope. Next.js web dashboard and a reporting service that renders Daily/Weekly/Monthly/Incident/Camera/Custom reports as PDF, CSV, and Excel. The dashboard shows pool status cards, active alerts, feed health, daily summary, and weather overlay.
+Inputs:
+    • Detections and incidents from the API.
+    • Feed health data; weather snapshot; sensor readings.
+Outputs:
+    • Interactive dashboard views with real-time updates via WebSocket.
+    • Generated report files stored in S3 and emailed to configured recipients on schedule.
+Key files / structure:
+apps/web/app/(dashboard)/
+  ?? page.tsx                     (overview cards)
+  ?? pools/[id]/page.tsx
+  ?? incidents/[id]/page.tsx
+  ?? reports/page.tsx
+apps/api/src/modules/reporting/
+  ?? generators/pdf.generator.ts  (Playwright render)
+  ?? generators/csv.generator.ts
+  ?? generators/xlsx.generator.ts
+  ?? scheduler.ts                 (cron jobs)
+Acceptance criteria:
+    • Dashboard P95 load < 2 s excluding live video (§20.1).
+    • Scheduled reports delivered within a 10-minute window of their configured time.
+    • WCAG 2.1 AA verified with axe-core; keyboard navigation works across all screens.
+4.8 Mobile Apps — iOS & Android (§2, §9, §10)
+Recommended tool: Expo + Claude Code
+Scope. Native iPhone, iPad, and Android apps covering onboarding, live feed viewing, dashboard, alert centre, settings, and push-notification deep-linking.
+Inputs:
+    • Backend REST and WebSocket APIs.
+    • Expo Push tokens (FCM, APNS bridged by Expo).
+Outputs:
+    • Binaries shipped through EAS Build to TestFlight and Google Play.
+    • Over-the-air update channel (Expo Updates) for JS bundles.
+Key files / structure:
+apps/mobile/app/           (expo-router routes)
+apps/mobile/src/features/  (onboarding, dashboard, alerts, settings)
+apps/mobile/src/api/       (generated client from OpenAPI)
+apps/mobile/src/i18n/      (ICU message bundles)
+Acceptance criteria:
+    • Cold start < 2 s on a mid-range Android device (Pixel 6a or equivalent).
+    • Push notifications deep-link to the relevant incident within 1 tap.
+    • VoiceOver and TalkBack tested on every screen before release.
+    • Apple 1-day phased release and Google 7-day staged rollout configured in EAS Submit.
+4.9 Backend API + Data Model (§12, §13)
+Recommended tool: Claude Code
+Scope. NestJS REST API implementing all endpoints in §13.3 plus the WebSocket gateway in §13.5, backed by a Prisma schema matching §12.3.
+Inputs:
+    • Design Spec §12 entities and §13 endpoint list.
+Outputs:
+    • OpenAPI 3.1 document generated from controllers.
+    • TypeScript client SDK auto-generated into packages/shared.
+    • Prisma migrations committed to infra/migrations.
+Key files / structure:
+apps/api/prisma/schema.prisma
+apps/api/src/modules/{accounts,users,pools,cameras,detections,incidents,alerts,feedback,sensors,reports,audit}/
+apps/api/src/gateway/stream.gateway.ts
+apps/api/src/common/rate-limit.guard.ts
+Acceptance criteria:
+    • All endpoints in §13.3 return typed responses matching the OpenAPI contract.
+    • Cursor-based pagination with ?cursor= and ?limit= (max 100).
+    • HMAC-signed webhooks with replay protection (§13.6).
+    • Rate limits enforced per tier (§16.7); 429 with Retry-After on exceedance.
+    • AuditLog entry written for every configuration-changing action (§16.8).
+4.10 Edge Agent (§14)
+Recommended tool: Claude Code
+Scope. Cross-platform Python edge agent that ingests RTSP/RTMP, samples frames, does local pre-processing, uploads to the cloud, performs local health checks, buffers offline, and self-updates via A/B OTA.
+Inputs:
+    • Camera stream URLs
+    • Cloud agent-config endpoint
+    • Signed update manifest
+Outputs:
+    • Frames + metadata to ingest.poolwatch.ai.
+    • Local feed health events.
+    • Offline buffer up to 24 hours with backfill.
+Key files / structure:
+apps/edge-agent/pyproject.toml
+apps/edge-agent/poolwatch_edge/
+  ?? capture/rtsp.py         (GStreamer pipeline)
+  ?? preprocess/downscale.py
+  ?? uploader/client.py
+  ?? health/local_checks.py
+  ?? buffer/sqlite_store.py
+  ?? ota/ab_update.py
+apps/edge-agent/Dockerfile   (multi-arch: arm64, amd64)
+Acceptance criteria:
+    • Runs unattended for 30 days on a Raspberry Pi 4 with 4 cameras at 1080p/10fps.
+    • A/B OTA verified against a signed Ed25519 manifest; auto-rollback on 10-minute health failure.
+    • Offline buffering survives a 24-hour cloud outage without data loss.
+    • Staged rollout channel (stable/beta/edge) pin per device.
+4.11 ML Lifecycle & Drift (§15)
+Recommended tool: Claude Code
+Scope. Training, evaluation, versioning, drift monitoring, and canary rollout machinery for all 14 indicator models.
+Inputs:
+    • Labelled datasets (internal + licensed + synthetic + opt-in customer).
+    • Production inference logs for drift signals.
+Outputs:
+    • Model artifacts registered in MLflow with metrics, dataset hash, git SHA, Ed25519-signed integrity hash.
+    • Weekly PSI drift reports; auto-triggered retrain jobs.
+    • Canary rollout controller orchestrating 1%?5%?25%?100% promotion.
+Key files / structure:
+apps/ml/pipelines/
+  ?? train_indicator.py
+  ?? evaluate.py
+  ?? drift/psi.py
+  ?? rollout/controller.py
+Acceptance criteria:
+    • Models cannot promote past canary unless they meet §15.6 targets within a 95% CI.
+    • Drift alarm fires when PSI > threshold or FP rate > 2× baseline over 7 days.
+    • Every promotion and rollback written to AuditLog.
+4.12 Observability, Ops & Compliance (§16, §20, §23)
+Recommended tool: Claude Code
+Scope. OpenTelemetry instrumentation across all services, Grafana dashboards, on-call runbooks, DR backup jobs, tamper-evident audit log, rate limiting, PII scrubbing, consent management.
+Inputs:
+    • All service traces/metrics/logs.
+Outputs:
+    • Per-service RED/USE dashboards.
+    • SLO burn-rate alerts routed to PagerDuty.
+    • Backups meeting the RPO/RTO in §16.6.
+Key files / structure:
+packages/shared/src/telemetry/
+infra/grafana/dashboards/*.json
+infra/runbooks/*.md
+infra/terraform/backups/
+Acceptance criteria:
+    • SLO burn-rate alerts validated with synthetic load test.
+    • Quarterly DR drill script can be executed end-to-end from one command.
+    • Audit log entries chained via SHA-256 of the previous entry; tamper detection test passes.
+
+5. Phased Build Plan for AI Dev Tools
+This ordering mirrors the Design Spec §25 roadmap but is re-grouped into phases that give an AI coding tool (and a human reviewer) a manageable slice to work on at a time.
+Phase
+Weeks
+Modules
+Primary AI tool
+0. Foundation
+1–2
+Monorepo, CI, Terraform skeleton, auth provider, Prisma schema stub
+Claude Code
+1. Ingestion spine
+3–6
+Edge agent v1, feed health, backend API skeleton, WebSocket gateway
+Claude Code
+2. First detections
+7–10
+Data model, first 3 indicator models (green, debris, water level), alerting engine v1
+Claude Code + Cursor
+3. Mobile + dashboard MVP
+11–14
+Expo onboarding wizard, dashboard overview, alert centre, push
+Expo + Claude Code; v0 for dashboard
+4. Safety & equipment
+15–18
+Person/child detection, pool cover, fence, cleaner tracking, weather-aware layer
+Claude Code
+5. Integrations & sensors
+19–22
+Chemical sensors, heaters, chlorinators, HA, Zapier, Slack, PagerDuty
+Claude Code
+6. Enterprise & ML lifecycle
+23–28
+Multi-user RBAC, audit log, drift monitoring, canary rollout, DR drills, accessibility audit
+Claude Code
+7. GA hardening
+29–32
+Load tests, chaos tests, localisation polish, VPAT, launch
+Claude Code + Cursor
+6. Prompting Tips When Handing This Spec to an AI Dev Tool
+    • Establish the stack first. Give the tool Section 2 and the repo layout before any module — most bugs in AI-generated code come from the tool guessing the wrong framework.
+    • Feed one module at a time. Copy the relevant Section 4 subsection verbatim, plus the linked Design Spec section. Resist the urge to paste the whole document.
+    • Always include the acceptance criteria. AI tools behave much better when the done-state is explicit; treat acceptance criteria as the definition of done.
+    • Ask for tests in the same turn. Every module's prompt should end with "generate unit tests alongside the implementation" — tests serve as structural constraints on the generated code.
+    • Review ML-sensitive output by hand. Safety-critical code (person detection, alerting dispatch, rollout controller) should never land without a human engineer's review regardless of how confident the tool appears.
+    • Version the prompt. Keep the prompt you sent to the tool in the PR description; if the output needs rework you can diff the prompt, not just the code.
+PoolWatch AI  |  Developer Specification  |  April 2026  |  CONFIDENTIAL
